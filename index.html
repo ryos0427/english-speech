@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3min English Speech Trainer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col items-center p-4">
+
+    <div class="max-w-md w-full bg-white shadow-xl rounded-2xl p-6 mt-10">
+        <h1 class="text-2xl font-bold text-center text-slate-800 mb-6">3分スピーチ特訓</h1>
+
+        <div class="text-6-xl font-mono text-center text-6xl my-8 text-blue-600" id="timer">03:00</div>
+
+        <div class="flex justify-center gap-4 mb-8">
+            <button id="startBtn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full transition-all">
+                START
+            </button>
+            <button id="stopBtn" class="bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-8 rounded-full hidden">
+                STOP
+            </button>
+        </div>
+
+        <div id="audioContainer" class="mb-6 hidden">
+            <p class="text-sm text-slate-500 mb-2">録音した音声：</p>
+            <audio id="audioPlayback" controls class="w-full"></audio>
+        </div>
+
+        <div class="border-t pt-4">
+            <p class="text-sm text-slate-500 mb-2">リアルタイム文字起こし (English):</p>
+            <div id="transcript" class="w-full h-40 overflow-y-auto bg-slate-100 p-3 rounded-lg text-slate-700 italic">
+                Startを押して話してください...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let mediaRecorder;
+        let audioChunks = [];
+        let timerInterval;
+        let recognition;
+        let timeLeft = 180;
+
+        const timerDisplay = document.getElementById('timer');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const transcriptDiv = document.getElementById('transcript');
+        const audioPlayback = document.getElementById('audioPlayback');
+        const audioContainer = document.getElementById('audioContainer');
+
+        // 音声認識の設定
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'en-US';
+            recognition.interimResults = true;
+            recognition.continuous = true;
+
+            recognition.onresult = (event) => {
+                let resultText = '';
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    resultText += event.results[i][0].transcript;
+                }
+                transcriptDiv.innerText = resultText;
+            };
+        }
+
+        // タイマー更新関数
+        function updateTimer() {
+            const mins = Math.floor(timeLeft / 60);
+            const secs = timeLeft % 60;
+            timerDisplay.innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+            if (timeLeft === 0) stopRecording();
+            timeLeft--;
+        }
+
+        async function startRecording() {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            mediaRecorder = new MediaRecorder(stream);
+            audioChunks = [];
+
+            mediaRecorder.ondataavailable = (event) => audioChunks.push(event.data);
+            mediaRecorder.onstop = () => {
+                const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                const audioUrl = URL.createObjectURL(audioBlob);
+                audioPlayback.src = audioUrl;
+                audioContainer.classList.remove('hidden');
+            };
+
+            // 録音・認識・タイマー開始
+            mediaRecorder.start();
+            if (recognition) recognition.start();
+            
+            timeLeft = 180;
+            updateTimer();
+            timerInterval = setInterval(updateTimer, 1000);
+
+            startBtn.classList.add('hidden');
+            stopBtn.classList.remove('hidden');
+            transcriptDiv.innerText = 'Listening...';
+        }
+
+        function stopRecording() {
+            clearInterval(timerInterval);
+            if (mediaRecorder) mediaRecorder.stop();
+            if (recognition) recognition.stop();
+            
+            startBtn.classList.remove('hidden');
+            stopBtn.classList.add('hidden');
+        }
+
+        startBtn.onclick = startRecording;
+        stopBtn.onclick = stopRecording;
+    </script>
+</body>
+</html>
